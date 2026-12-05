@@ -1,0 +1,24 @@
+# Luna.toml, v0
+
+[workspace]
+dir = "."
+
+[setup]
+cmd = "uv sync"
+dev = "uvicorn main:app --reload"
+
+# Pick a preset size...
+[space]
+size = "small"
+
+# ...or set the resources yourself (use one form or the other):
+# [space]
+# cpu = 2
+# storage = "20GB"
+# memory = "4GB"
+
+[env]
+location = ".env"
+
+[deps]
+db = "6969"

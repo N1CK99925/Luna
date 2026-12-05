@@ -2,6 +2,8 @@
 //!
 //! Placeholder so the workspace builds; replace with real code.
 
+pub mod config;
+
 /// Returns the crate version.
 #[must_use]
 pub fn version() -> &'static str {
