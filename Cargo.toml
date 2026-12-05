@@ -12,6 +12,9 @@ publish = false
 
 # Shared dependency versions. Crates opt in with `foo.workspace = true`.
 [workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+toml = "1.2.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
