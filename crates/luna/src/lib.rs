@@ -3,7 +3,7 @@
 //! Placeholder so the workspace builds; replace with real code.
 
 pub mod config;
-
+pub mod daemon;
 /// Returns the crate version.
 #[must_use]
 pub fn version() -> &'static str {
