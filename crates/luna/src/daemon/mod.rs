@@ -6,6 +6,6 @@ pub mod client;
 mod listener;
 
 /// Path of the control socket, shared by `lunad` and `luna-cli`.
-pub const SOCKET_PATH: &str = "/tmp/my_daemon.sock";
+pub const SOCKET_PATH: &str = "/tmp/luna_1.sock";
 
-pub use listener::run;
+pub use listener::{run, run_at};
