@@ -15,12 +15,17 @@ use super::SOCKET_PATH;
 
 /// Binds the control socket and serves clients until Ctrl-C.
 pub async fn run() -> std::io::Result<()> {
-    if Path::new(SOCKET_PATH).exists() {
-        tokio::fs::remove_file(SOCKET_PATH).await?;
+    run_at(Path::new(SOCKET_PATH)).await
+}
+
+/// Binds the control socket at `path` and serves clients until Ctrl-C.
+pub async fn run_at(path: &Path) -> std::io::Result<()> {
+    if path.exists() {
+        tokio::fs::remove_file(path).await?;
     }
 
-    let listener = UnixListener::bind(SOCKET_PATH)?;
-    eprintln!("Listening on {SOCKET_PATH}");
+    let listener = UnixListener::bind(path)?;
+    eprintln!("Listening on {}", path.display());
 
     loop {
         tokio::select! {
@@ -43,7 +48,7 @@ pub async fn run() -> std::io::Result<()> {
         }
     }
 
-    let _ = tokio::fs::remove_file(SOCKET_PATH).await;
+    let _ = tokio::fs::remove_file(path).await;
     Ok(())
 }
 
