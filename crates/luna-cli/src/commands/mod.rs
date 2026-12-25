@@ -12,6 +12,7 @@ mod create;
 mod exec;
 mod logs;
 mod ls;
+mod ping;
 mod pull;
 mod rm;
 mod serve;
@@ -21,7 +22,6 @@ mod ssh;
 mod status;
 mod sync;
 mod wake;
-
 /// Identifies a single space.
 #[derive(Debug, Args)]
 pub(crate) struct SpaceRef {
@@ -77,6 +77,9 @@ pub(crate) enum Command {
     /// Pull changes from a space
     Pull(pull::Args),
 
+    /// Check that the daemon is alive
+    Ping,
+
     // --- Snapshots ---
     /// Manage space snapshots
     #[command(subcommand)]
@@ -99,6 +102,7 @@ impl Command {
             Self::Serve(args) => serve::run(args),
             Self::Sync(args) => sync::run(args),
             Self::Pull(args) => pull::run(args),
+            Self::Ping => ping::run(),
             Self::Snapshot(cmd) => cmd.run(),
         }
     }

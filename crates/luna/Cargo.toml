@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "net", "io-util", "sync", "signal"] }
+tokio = { workspace = true, features = ["rt", "net", "io-util", "sync", "signal", "fs", "macros"] }
 toml.workspace = true
 
 [lints]

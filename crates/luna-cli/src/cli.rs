@@ -4,7 +4,6 @@ use clap::Parser;
 
 use crate::commands::Command;
 
-/// Luna command-line interface.
 #[derive(Debug, Parser)]
 #[command(name = "luna", version = luna::version(), about, long_about = None)]
 #[command(propagate_version = true)]
