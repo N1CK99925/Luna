@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 luna = { path = "../luna" }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["full"] }
 
 [lints]
 workspace = true

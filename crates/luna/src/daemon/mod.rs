@@ -1,9 +1,11 @@
-//! Daemon logic. The `lunad` binary owns the runtime and calls [`run`].
+//! Daemon logic: the control socket and the accept loop.
+//!
+//! The `lunad` binary owns the tokio runtime and calls [`run`].
 
 pub mod client;
+mod listener;
 
-/// Runs the daemon until it receives Ctrl-C.
-pub async fn run() -> std::io::Result<()> {
-    // TODO: start the control socket / supervisor here.
-    tokio::signal::ctrl_c().await
-}
+/// Path of the control socket, shared by `lunad` and `luna-cli`.
+pub const SOCKET_PATH: &str = "/tmp/my_daemon.sock";
+
+pub use listener::run;

@@ -1,6 +1,6 @@
 //! Luna core crate.
 //!
-//! Placeholder so the workspace builds; replace with real code.
+//! [`config`] parses `Luna.toml`; [`daemon`] runs the local control socket.
 
 pub mod config;
 pub mod daemon;
