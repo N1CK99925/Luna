@@ -5,54 +5,110 @@
     reason = "daemon diagnostic output goes to stderr"
 )]
 
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
 use std::path::Path;
+use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::signal;
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tokio::time::timeout;
 
-use super::SOCKET_PATH;
+use super::socket_path;
 
-/// Binds the control socket and serves clients until Ctrl-C.
 pub async fn run() -> std::io::Result<()> {
-    run_at(Path::new(SOCKET_PATH)).await
+    let path = socket_path()?;
+    if let Some(dir) = path.parent() {
+        // owner-only rwx dir
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    run_at(&path).await
 }
 
-/// Binds the control socket at `path` and serves clients until Ctrl-C.
 pub async fn run_at(path: &Path) -> std::io::Result<()> {
-    if path.exists() {
-        tokio::fs::remove_file(path).await?;
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_socket() => {
+            tokio::fs::remove_file(path).await?;
+        }
+        Ok(_) => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("{} exists and is not a socket", path.display()),
+            ));
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err),
     }
 
     let listener = UnixListener::bind(path)?;
+    // owner-only rw socket
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     eprintln!("Listening on {}", path.display());
+
+    let mut sigint = signal(SignalKind::interrupt())?;
+    let mut sigterm = signal(SignalKind::terminate())?;
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let mut clients = JoinSet::new();
 
     loop {
         tokio::select! {
             accept_res = listener.accept() => {
                 match accept_res {
                     Ok((stream, _addr)) => {
-                        tokio::spawn(async move {
-                            if let Err(e) = handle_client(stream).await {
-                                eprintln!("Client error: {e}");
+                        let mut shutdown = shutdown_rx.clone();
+                        clients.spawn(async move {
+                            tokio::select! {
+                                res = handle_client(stream) => {
+                                    if let Err(e) = res {
+                                        eprintln!("Client error: {e}");
+                                    }
+                                }
+                                _ = shutdown.changed() => {}
                             }
                         });
                     }
                     Err(e) => eprintln!("Accept error: {e}"),
                 }
             }
-            _ = signal::ctrl_c() => {
+            _ = sigint.recv() => {
                 eprintln!("\nShutting down...");
                 break;
             }
+            _ = sigterm.recv() => {
+                eprintln!("\nShutting down...");
+                break;
+            }
+            Some(res) = clients.join_next(), if !clients.is_empty() => {
+                if let Err(e) = res {
+                    eprintln!("Client task error: {e}");
+                }
+            }
         }
+    }
+
+    let _ = shutdown_tx.send(true);
+    let drained = timeout(Duration::from_secs(5), async {
+        while let Some(res) = clients.join_next().await {
+            if let Err(e) = res {
+                eprintln!("Client task error: {e}");
+            }
+        }
+    })
+    .await;
+    if drained.is_err() {
+        clients.abort_all();
     }
 
     let _ = tokio::fs::remove_file(path).await;
     Ok(())
 }
 
-/// Answers every line from one client with `ACK: <line>`.
 async fn handle_client(stream: UnixStream) -> std::io::Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut buf_reader = BufReader::new(reader);
