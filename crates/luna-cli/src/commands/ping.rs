@@ -16,10 +16,12 @@ pub(crate) fn run() {
                 err.kind(),
                 std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
             ) {
-                eprintln!(
-                    "luna ping: daemon is not running at {SOCKET_PATH}",
-                    SOCKET_PATH = luna::daemon::SOCKET_PATH
-                );
+                match luna::daemon::socket_path() {
+                    Ok(path) => {
+                        eprintln!("luna ping: daemon is not running at {}", path.display());
+                    }
+                    Err(_) => eprintln!("luna ping: daemon is not running"),
+                }
             } else {
                 eprintln!("luna ping: {err}");
             }

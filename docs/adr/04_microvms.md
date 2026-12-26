@@ -13,9 +13,9 @@ So we need a plan for both kinds of host.
 ## Decision
 
 - **Host has `/dev/kvm` (bare metal, or a VM with nested virtualization):**
-  we use [Firecracker](https://firecracker-microvm.github.io/).
+  we use [Firecracker microVMs](https://firecracker-microvm.github.io/).
 - **Host has no `/dev/kvm`:** we'll most likely use
-  [Sysbox](https://github.com/nestybox/sysbox). It runs system containers that
+  [gVisor](). It runs system containers that
   behave a lot like VMs (systemd, Docker inside, and so on) without needing
   hardware virtualization, and it's close to Firecracker on speed and cost.
 
