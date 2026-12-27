@@ -26,9 +26,55 @@ async fn run_ping_round_trip() -> Result<(), Box<dyn Error>> {
         wait_for_socket(&socket_path).await?;
         let mode = std::fs::metadata(&socket_path)?.permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
-        let reply = client::ping_at(&socket_path).await?;
-        assert_eq!(reply, "ACK: ping");
+        client::ping_at(&socket_path)
+            .await
+            .map_err(std::io::Error::other)?;
         Ok::<(), std::io::Error>(())
+    }
+    .await;
+
+    server.abort();
+    let _ = tokio::fs::remove_file(&socket_path).await;
+
+    result?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn rejects_wrong_protocol_version() {
+    if let Err(err) = run_wrong_version().await {
+        panic!("integration test failed: {err}");
+    }
+}
+
+async fn run_wrong_version() -> Result<(), Box<dyn Error>> {
+    use luna::daemon::protocol::{ErrorKind, Response};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let socket_path = unique_socket_path()?;
+    let server = tokio::spawn({
+        let socket_path = socket_path.clone();
+        async move { run_at(&socket_path).await }
+    });
+
+    let result = async {
+        wait_for_socket(&socket_path).await?;
+        let stream = UnixStream::connect(&socket_path).await?;
+        let (reader, mut writer) = stream.into_split();
+        writer
+            .write_all(b"{\"version\":999,\"command\":\"ping\"}\n")
+            .await?;
+        let mut line = String::new();
+        BufReader::new(reader).read_line(&mut line).await?;
+        let response: Response = serde_json::from_str(&line)?;
+        assert!(matches!(
+            response,
+            Response::Error {
+                kind: ErrorKind::VersionMismatch,
+                ..
+            }
+        ));
+        Ok::<(), Box<dyn Error>>(())
     }
     .await;
 

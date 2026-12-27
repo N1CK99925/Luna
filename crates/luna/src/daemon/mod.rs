@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 pub mod client;
 mod listener;
+pub mod protocol;
 
 /// Path of the control socket, shared by `lunad` and `luna-cli`.
 pub fn socket_path() -> io::Result<PathBuf> {

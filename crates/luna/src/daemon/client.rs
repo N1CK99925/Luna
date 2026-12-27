@@ -1,29 +1,55 @@
 //! Client side of the daemon protocol, used by `luna-cli` to talk to `lunad`.
-//!
-//!
-//!
 
 use std::path::Path;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
+use super::protocol::{self, Command, ErrorKind, Request, Response};
 use super::socket_path;
 
-pub async fn ping() -> std::io::Result<String> {
+#[derive(Debug, thiserror::Error)]
+pub enum ClientError {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error("could not encode or decode a message: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("daemon closed the connection without replying")]
+    Closed,
+    #[error("daemon error ({kind:?}): {message}")]
+    Daemon { kind: ErrorKind, message: String },
+    #[error("unexpected response from daemon: {0:?}")]
+    Unexpected(Response),
+}
+
+pub async fn ping() -> Result<(), ClientError> {
     ping_at(socket_path()?).await
 }
 
-pub async fn ping_at(path: impl AsRef<Path>) -> std::io::Result<String> {
+pub async fn ping_at(path: impl AsRef<Path>) -> Result<(), ClientError> {
+    match request_at(path, Command::Ping).await? {
+        Response::Pong => Ok(()),
+        Response::Error { kind, message } => Err(ClientError::Daemon { kind, message }),
+        Response::Done => Err(ClientError::Unexpected(Response::Done)),
+    }
+}
+
+pub async fn request_at(path: impl AsRef<Path>, command: Command) -> Result<Response, ClientError> {
     let stream = UnixStream::connect(path).await?;
     let (reader, mut writer) = stream.into_split();
-    let reader = BufReader::new(reader);
 
-    writer.write_all(b"ping\n").await?;
+    let request = Request {
+        version: protocol::VERSION,
+        command,
+    };
+    let mut line = serde_json::to_string(&request)?;
+    line.push('\n');
+    writer.write_all(line.as_bytes()).await?;
 
-    let mut lines = reader.lines();
-    match lines.next_line().await? {
-        Some(line) => Ok(line),
-        None => Err(std::io::Error::other("server closed without replying")),
+    let mut reader = BufReader::new(reader);
+    let mut reply = String::new();
+    if reader.read_line(&mut reply).await? == 0 {
+        return Err(ClientError::Closed);
     }
+    Ok(serde_json::from_str(&reply)?)
 }

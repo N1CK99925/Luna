@@ -10,12 +10,14 @@ pub(crate) fn run() {
     };
 
     match runtime.block_on(luna::daemon::client::ping()) {
-        Ok(line) => println!("{line}"),
+        Ok(()) => println!("pong"),
         Err(err) => {
-            if matches!(
-                err.kind(),
-                std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
-            ) {
+            if let luna::daemon::client::ClientError::Io(io) = &err
+                && matches!(
+                    io.kind(),
+                    std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
+                )
+            {
                 match luna::daemon::socket_path() {
                     Ok(path) => {
                         eprintln!("luna ping: daemon is not running at {}", path.display());
