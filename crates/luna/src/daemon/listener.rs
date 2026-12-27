@@ -16,6 +16,7 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
+use super::protocol::{Command, Response, parse_request};
 use super::socket_path;
 
 pub async fn run() -> std::io::Result<()> {
@@ -114,12 +115,20 @@ async fn handle_client(stream: UnixStream) -> std::io::Result<()> {
     let mut buf_reader = BufReader::new(reader);
     let mut line = String::new();
 
-    while buf_reader.read_line(&mut line).await? > 0 {
-        eprint!("Received: {line}");
-        writer.write_all(b"ACK: ").await?;
-        writer.write_all(line.as_bytes()).await?;
-        line.clear();
+    if buf_reader.read_line(&mut line).await? == 0 {
+        return Ok(());
     }
 
+    let response = match parse_request(&line) {
+        Ok(request) => match request.command {
+            Command::Ping => Response::Pong,
+        },
+        Err(response) => response,
+    };
+
+    let mut reply = serde_json::to_string(&response)
+        .map_err(|err| std::io::Error::other(format!("could not encode response: {err}")))?;
+    reply.push('\n');
+    writer.write_all(reply.as_bytes()).await?;
     Ok(())
 }
