@@ -5,9 +5,12 @@ use std::path::Path;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
+use crate::daemon::protocol::DaemonStatus;
+
 use super::protocol::{self, Command, ErrorKind, Request, Response};
 use super::socket_path;
 
+//custom
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
     #[error(transparent)]
@@ -26,11 +29,21 @@ pub async fn ping() -> Result<(), ClientError> {
     ping_at(socket_path()?).await
 }
 
+pub async fn status() -> Result<DaemonStatus, ClientError> {
+    status_at(socket_path()?).await
+}
+
 pub async fn ping_at(path: impl AsRef<Path>) -> Result<(), ClientError> {
     match request_at(path, Command::Ping).await? {
         Response::Pong => Ok(()),
-        Response::Error { kind, message } => Err(ClientError::Daemon { kind, message }),
-        Response::Done => Err(ClientError::Unexpected(Response::Done)),
+        other => Err(ClientError::Unexpected(other)),
+    }
+}
+
+pub async fn status_at(path: impl AsRef<Path>) -> Result<DaemonStatus, ClientError> {
+    match request_at(path, Command::Status).await? {
+        Response::ResponseStatus { result } => Ok(result),
+        other => Err(ClientError::Unexpected(other)),
     }
 }
 
@@ -51,5 +64,8 @@ pub async fn request_at(path: impl AsRef<Path>, command: Command) -> Result<Resp
     if reader.read_line(&mut reply).await? == 0 {
         return Err(ClientError::Closed);
     }
-    Ok(serde_json::from_str(&reply)?)
+    match serde_json::from_str(&reply)? {
+        Response::Error { kind, message } => Err(ClientError::Daemon { kind, message }),
+        response => Ok(response),
+    }
 }
