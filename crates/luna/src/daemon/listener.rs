@@ -6,8 +6,8 @@
 )]
 
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
@@ -16,7 +16,9 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
-use super::protocol::{Command, Response, parse_request};
+use crate::daemon::status::DaemonState;
+
+use super::protocol::{Command, DaemonStatus, Response, parse_request};
 use super::socket_path;
 
 pub async fn run() -> std::io::Result<()> {
@@ -51,21 +53,25 @@ pub async fn run_at(path: &Path) -> std::io::Result<()> {
     // owner-only rw socket
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     eprintln!("Listening on {}", path.display());
-
+    //graceful shutdown
     let mut sigint = signal(SignalKind::interrupt())?;
     let mut sigterm = signal(SignalKind::terminate())?;
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let mut clients = JoinSet::new();
-
+    let state = DaemonState {
+        started_at: Instant::now(),
+    };
+    let socket_path = path.to_path_buf();
     loop {
         tokio::select! {
             accept_res = listener.accept() => {
                 match accept_res {
                     Ok((stream, _addr)) => {
                         let mut shutdown = shutdown_rx.clone();
+                        let socket_path = socket_path.clone();
                         clients.spawn(async move {
                             tokio::select! {
-                                res = handle_client(stream) => {
+                                res = handle_client(stream, state, socket_path) => {
                                     if let Err(e) = res {
                                         eprintln!("Client error: {e}");
                                     }
@@ -110,7 +116,11 @@ pub async fn run_at(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn handle_client(stream: UnixStream) -> std::io::Result<()> {
+async fn handle_client(
+    stream: UnixStream,
+    state: DaemonState,
+    socket_path: PathBuf,
+) -> std::io::Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut buf_reader = BufReader::new(reader);
     let mut line = String::new();
@@ -122,6 +132,14 @@ async fn handle_client(stream: UnixStream) -> std::io::Result<()> {
     let response = match parse_request(&line) {
         Ok(request) => match request.command {
             Command::Ping => Response::Pong,
+            Command::Status => Response::ResponseStatus {
+                result: DaemonStatus {
+                    pid: std::process::id(),
+                    version: env!("CARGO_PKG_VERSION").to_owned(),
+                    uptime_sec: state.started_at.elapsed().as_secs(),
+                    socket_path,
+                },
+            },
         },
         Err(response) => response,
     };

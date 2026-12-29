@@ -2,16 +2,13 @@
 //!
 //! Messages are newline-delimited JSON, as decided in ADR 03. One line is one
 //! message. Both sides use these types, so neither hand-writes a message.
+//TODO: need to get tests out of here
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Protocol version sent with every request.
 pub const VERSION: u32 = 1;
 
-/// A request from the CLI to the daemon.
-///
-/// The version is checked before the command is looked at, so a CLI built
-/// against a different version gets a clear error instead of a parse failure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Request {
     pub version: u32,
@@ -19,33 +16,22 @@ pub struct Request {
     pub command: Command,
 }
 
-/// The command part of a [`Request`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum Command {
-    /// Check that the daemon is alive.
     Ping,
+    Status,
 }
 
-/// A message from the daemon back to the CLI.
-///
-/// Streaming commands send a series of data frames ending in [`Response::Done`]
-/// or [`Response::Error`]. Simple commands send a single frame.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
-    /// Reply to [`Command::Ping`].
     Pong,
-    /// The command finished successfully.
+    ResponseStatus { result: DaemonStatus },
     Done,
-    /// The command failed.
     Error { kind: ErrorKind, message: String },
 }
 
-/// Machine-readable error category for [`Response::Error`].
-///
-/// The CLI maps these to exit codes and wording; it never matches on
-/// `message`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
@@ -53,6 +39,14 @@ pub enum ErrorKind {
     InvalidRequest,
     VersionMismatch,
     Internal,
+}
+#[derive(Debug, PartialEq, Clone, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct DaemonStatus {
+    pub pid: u32,
+    pub version: String,
+    pub uptime_sec: u64,
+    pub socket_path: PathBuf,
 }
 
 impl Response {
