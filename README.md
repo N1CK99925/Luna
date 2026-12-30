@@ -2,7 +2,9 @@
 
 > [!WARNING]
 > **Luna is under active development and is not usable yet.**
-> The CLI surface is stubbed out but no commands are implemented. Expect breaking changes to everything — commands, flags, and architecture — until a first release.
+> Three commands work today (`ping`, `status`, `create`); every other CLI
+> command is a stub that panics when run. Expect breaking changes to
+> everything — commands, flags, and architecture — until a first release.
 
 Luna is a local-first development runtime that lets developers and AI agents run and manage workloads across local and remote compute through a single CLI.
 
@@ -12,6 +14,8 @@ Your local machine stays the primary interface: you create, inspect, and interac
 
 - **Space** — an isolated remote development environment. Everything Luna runs, runs inside a space.
 - **Snapshot** — a saved copy of a space that new spaces can be created from.
+- **Manifest (`Luna.toml`)** — one file at the project root that describes the project: workspace directory, setup/dev commands, space size, env file, and extra dependencies. See [ADR 01](docs/adr/01_toml_manifest.md).
+- **Image** — the reusable setup a space starts from: either an existing snapshot passed to `luna create`, or the `[setup] cmd` from `Luna.toml`.
 - **BYOC** — Luna is designed to work with both Luna-managed infrastructure and your own (Bring Your Own Cloud). The execution model is not tied to any particular cloud provider.
 
 ## Architecture
@@ -26,6 +30,21 @@ The runtime is built around three concerns that are meant to evolve independentl
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for more.
 
+## Working today
+
+These commands are implemented end-to-end. They need the daemon running:
+
+```bash
+cargo run -p lunad &
+cargo run -p luna-cli -- ping    # prints pong
+```
+
+| Command | What it does today |
+|---|---|
+| `luna ping` | Asks the daemon for a pong |
+| `luna status` | Prints the daemon's pid, version, uptime, and socket path (the optional space argument is accepted but unused) |
+| `luna create [NAME]` | Finds the git worktree (git2), reads its `Luna.toml`, and prints the `SpaceInfo` it would create (id, name, worktree, commit, image). **Nothing is persisted and no VM is booted** — see [ADR 05](docs/adr/05_space_creation.md) |
+
 ## Planned CLI
 
 These commands are defined in the CLI but are **not implemented yet** — running any of them will currently panic.
@@ -33,8 +52,6 @@ These commands are defined in the CLI but are **not implemented yet** — runnin
 | Command | Description |
 |---|---|
 | `luna ls` (`list`) | List spaces (`--all` to include sleeping ones) |
-| `luna create [NAME]` | Create a space, optionally `--from-snapshot <SNAPSHOT>` |
-| `luna status [SPACE]` | Show the status of a space (or all spaces) |
 | `luna copy` (`cp`) | Copy a space |
 | `luna rm` (`delete`) | Delete one or more spaces |
 | `luna zzz` (`sleep`) | Put a space to sleep |
@@ -51,7 +68,8 @@ These commands are defined in the CLI but are **not implemented yet** — runnin
 
 - [x] Workspace, CI, linting, and dependency checks
 - [x] CLI command surface (stubs)
-- [ ] Core runtime (`crates/luna`)
+- [x] `Luna.toml` parsing, git worktree discovery, daemon socket + protocol
+- [x] `luna ping`, `luna status`, `luna create` (metadata only — no persistence, no VM)
 - [ ] Space lifecycle (create / sleep / wake / delete)
 - [ ] Remote execution and connectivity (`exec`, `ssh`, `logs`)
 - [ ] Sync and snapshots
@@ -61,10 +79,13 @@ These commands are defined in the CLI but are **not implemented yet** — runnin
 
 ```text
 crates/
-  luna/       core library (placeholder)
+  luna/       core library: config, worktree, space creation, daemon
   luna-cli/   the `luna` command-line interface
-docs/         design notes and glossary
+  lunad/      the daemon binary
+docs/         ADRs (docs/adr/), design notes, glossary
 ```
+
+Design decisions live in [`docs/adr/`](docs/adr/); terminology in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 ## Building from source
 
@@ -76,6 +97,13 @@ cd Luna
 just check                       # type-check the workspace
 cargo run -p luna-cli -- --help  # see the planned commands
 just ci                          # run everything CI runs
+```
+
+The commands that talk to the daemon (`ping`, `status`, `create`) need it
+running first, in another terminal:
+
+```bash
+cargo run -p lunad
 ```
 
 ## Contributing

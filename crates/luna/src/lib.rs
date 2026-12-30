@@ -4,6 +4,8 @@
 
 pub mod config;
 pub mod daemon;
+pub mod space;
+pub mod worktree;
 /// Returns the crate version.
 #[must_use]
 pub fn version() -> &'static str {

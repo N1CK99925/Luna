@@ -33,6 +33,14 @@ pub async fn status() -> Result<DaemonStatus, ClientError> {
     status_at(socket_path()?).await
 }
 
+pub async fn create(
+    name: Option<String>,
+    from_snapshot: Option<String>,
+    worktree: std::path::PathBuf,
+) -> Result<crate::space::SpaceInfo, ClientError> {
+    create_at(socket_path()?, name, from_snapshot, worktree).await
+}
+
 pub async fn ping_at(path: impl AsRef<Path>) -> Result<(), ClientError> {
     match request_at(path, Command::Ping).await? {
         Response::Pong => Ok(()),
@@ -43,6 +51,23 @@ pub async fn ping_at(path: impl AsRef<Path>) -> Result<(), ClientError> {
 pub async fn status_at(path: impl AsRef<Path>) -> Result<DaemonStatus, ClientError> {
     match request_at(path, Command::Status).await? {
         Response::ResponseStatus { result } => Ok(result),
+        other => Err(ClientError::Unexpected(other)),
+    }
+}
+
+pub async fn create_at(
+    path: impl AsRef<Path>,
+    name: Option<String>,
+    from_snapshot: Option<String>,
+    worktree: std::path::PathBuf,
+) -> Result<crate::space::SpaceInfo, ClientError> {
+    let command = Command::Create {
+        name,
+        from_snapshot,
+        worktree: worktree.to_string_lossy().into_owned(),
+    };
+    match request_at(path, command).await? {
+        Response::ResponseCreated { result } => Ok(result),
         other => Err(ClientError::Unexpected(other)),
     }
 }

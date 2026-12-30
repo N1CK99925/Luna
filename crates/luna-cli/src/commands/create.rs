@@ -12,5 +12,38 @@ pub(crate) struct Args {
 }
 
 pub(crate) fn run(args: &Args) {
-    todo!("luna create: {args:?}")
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("luna create: failed to start async runtime: {err}");
+            std::process::exit(1);
+        }
+    };
+
+    let worktree = match std::env::current_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            eprintln!("luna create: could not read current directory: {err}");
+            std::process::exit(1);
+        }
+    };
+
+    match runtime.block_on(luna::daemon::client::create(
+        args.name.clone(),
+        args.from_snapshot.clone(),
+        worktree,
+    )) {
+        Ok(space) => {
+            println!("created {} ({})", space.name, space.id);
+            println!("worktree: {}", space.worktree.display());
+            println!("commit: {}", space.commit);
+            if let Some(image) = &space.image {
+                println!("image: {image}");
+            }
+        }
+        Err(err) => {
+            eprintln!("luna create: {err}");
+            std::process::exit(1);
+        }
+    }
 }

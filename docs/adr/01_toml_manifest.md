@@ -9,14 +9,16 @@ all of that.
 
 ## Decision
 
-Each project gets exactly one file, `Luna.toml`, at its root. There's one CLI
-and it reads that one file. We're not splitting config across several files
+Each project gets exactly one file, `Luna.toml`, at its root. The lowercase
+spelling `luna.toml` is accepted too; if both exist, `Luna.toml` wins. There's
+one CLI and it reads that one file. We're not splitting config across several files
 yet. Nothing we have today needs it, and one file is a lot easier to explain
 and debug. If a real need shows up later, we'll write a new ADR for it.
 
 The v0 format is in [`01_toml_v0.toml`](./01_toml_v0.toml). The parser lives in
-`crates/luna/src/config/`, and a test there checks that the example file
-still parses, so the docs and the code can't drift apart without CI noticing.
+`crates/luna/src/config.rs`; `crates/luna/tests/test_config.rs` checks that the
+example file still parses, so the docs and the code can't drift apart without
+CI noticing.
 
 Every table is optional. If you leave one out you get a sensible default, so
 an empty `Luna.toml` is valid. Unknown tables and keys are rejected rather than

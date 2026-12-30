@@ -18,7 +18,7 @@ use tokio::time::timeout;
 
 use crate::daemon::status::DaemonState;
 
-use super::protocol::{Command, DaemonStatus, Response, parse_request};
+use super::protocol::{Command, DaemonStatus, ErrorKind, Response, parse_request};
 use super::socket_path;
 
 pub async fn run() -> std::io::Result<()> {
@@ -132,6 +132,14 @@ async fn handle_client(
     let response = match parse_request(&line) {
         Ok(request) => match request.command {
             Command::Ping => Response::Pong,
+            Command::Create {
+                name,
+                from_snapshot,
+                worktree,
+            } => match crate::space::create(name, from_snapshot, &worktree) {
+                Ok(space) => Response::ResponseCreated { result: space },
+                Err(err) => Response::error(ErrorKind::InvalidRequest, err.to_string()),
+            },
             Command::Status => Response::ResponseStatus {
                 result: DaemonStatus {
                     pid: std::process::id(),
