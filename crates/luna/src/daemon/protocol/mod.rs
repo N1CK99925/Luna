@@ -21,6 +21,12 @@ pub struct Request {
 pub enum Command {
     Ping,
     Status,
+    Create {
+        name: Option<String>,
+        from_snapshot: Option<String>,
+        /// Any path inside the project's git worktree (the CLI's cwd).
+        worktree: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +34,7 @@ pub enum Command {
 pub enum Response {
     Pong,
     ResponseStatus { result: DaemonStatus },
+    ResponseCreated { result: crate::space::SpaceInfo },
     Done,
     Error { kind: ErrorKind, message: String },
 }

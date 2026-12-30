@@ -13,7 +13,7 @@ invents its own strings, and nothing checks that the two sides agree.
 
 ## Decision
 
-- The protocol is defined once in `crates/luna/src/daemon/protocol.rs`. The
+- The protocol is defined once in `crates/luna/src/daemon/protocol/mod.rs`. The
   client and the listener both use the same Rust types; neither hand-writes
   messages.
 - Messages are a tagged `Request` (with a `Command` enum) and a tagged
