@@ -5,7 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use luna::daemon::{client, run_at};
+use luna::daemon::client;
+use luna::daemon::run_at_with_db;
+use luna::state::Database;
 use tokio::net::UnixStream;
 
 #[tokio::test]
@@ -17,9 +19,11 @@ async fn ping_round_trip() {
 
 async fn run_ping_round_trip() -> Result<(), Box<dyn Error>> {
     let socket_path = unique_socket_path()?;
+    let db_path = unique_db_path()?;
+    let db = Database::open(&db_path)?;
     let server = tokio::spawn({
         let socket_path = socket_path.clone();
-        async move { run_at(&socket_path).await }
+        async move { run_at_with_db(&socket_path, db).await }
     });
 
     let result = async {
@@ -35,6 +39,7 @@ async fn run_ping_round_trip() -> Result<(), Box<dyn Error>> {
 
     server.abort();
     let _ = tokio::fs::remove_file(&socket_path).await;
+    let _ = std::fs::remove_dir_all(db_path.parent().unwrap_or(Path::new(".")));
 
     result?;
     Ok(())
@@ -52,9 +57,11 @@ async fn run_wrong_version() -> Result<(), Box<dyn Error>> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     let socket_path = unique_socket_path()?;
+    let db_path = unique_db_path()?;
+    let db = Database::open(&db_path)?;
     let server = tokio::spawn({
         let socket_path = socket_path.clone();
-        async move { run_at(&socket_path).await }
+        async move { run_at_with_db(&socket_path, db).await }
     });
 
     let result = async {
@@ -80,6 +87,7 @@ async fn run_wrong_version() -> Result<(), Box<dyn Error>> {
 
     server.abort();
     let _ = tokio::fs::remove_file(&socket_path).await;
+    let _ = std::fs::remove_dir_all(db_path.parent().unwrap_or(Path::new(".")));
 
     result?;
     Ok(())
@@ -95,8 +103,11 @@ async fn refuses_to_remove_non_socket() {
 async fn run_refuses_non_socket() -> Result<(), Box<dyn Error>> {
     let socket_path = unique_socket_path()?;
     std::fs::write(&socket_path, b"keep me")?;
+    let db_path = unique_db_path()?;
+    let db = Database::open(&db_path)?;
 
-    let result = run_at(&socket_path).await;
+    let result = run_at_with_db(&socket_path, db).await;
+    let _ = std::fs::remove_dir_all(db_path.parent().unwrap_or(Path::new(".")));
     let contents = std::fs::read(&socket_path)?;
     let _ = tokio::fs::remove_file(&socket_path).await;
 
@@ -115,6 +126,16 @@ fn unique_socket_path() -> Result<PathBuf, Box<dyn Error>> {
         "luna-daemon-test-{}-{nanos}.sock",
         std::process::id()
     )))
+}
+
+fn unique_db_path() -> Result<PathBuf, Box<dyn Error>> {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    Ok(std::env::temp_dir()
+        .join(format!(
+            "luna-daemon-db-test-{}-{nanos}",
+            std::process::id()
+        ))
+        .join("luna.db"))
 }
 
 async fn wait_for_socket(path: &Path) -> std::io::Result<()> {

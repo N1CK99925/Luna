@@ -27,9 +27,8 @@ where, is deliberately not decided here.
   `Luna.toml` — the command that gets baked into the space when it is built.
 - The name defaults to `<repo dir>-<short sha>`; the id is generated
   (`sp_` + hex timestamp + pid). Both are opaque strings to everything else.
-- `create` returns metadata and nothing else. No space is persisted, no image
-  is built, no VM is booted. Two runs produce two independent `SpaceInfo`
-  values with no shared record.
+- `create` returns metadata and nothing else. No image is built and no VM is
+  booted. (Space persistence was added later in [ADR 07](07_state_store.md).)
 
 Planned, not yet implemented:
 

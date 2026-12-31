@@ -21,4 +21,4 @@ pub fn socket_path() -> io::Result<PathBuf> {
     Ok(dir.join("daemon.sock"))
 }
 
-pub use listener::{run, run_at};
+pub use listener::{run, run_at, run_at_with_db};

@@ -17,12 +17,14 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use crate::daemon::status::DaemonState;
+use crate::state::Database;
 
 use super::protocol::{Command, DaemonStatus, ErrorKind, Response, parse_request};
 use super::socket_path;
 
 pub async fn run() -> std::io::Result<()> {
     let path = socket_path()?;
+    let db = Database::open_default().map_err(|err| std::io::Error::other(err.to_string()))?;
     if let Some(dir) = path.parent() {
         // owner-only rwx dir
         std::fs::DirBuilder::new()
@@ -31,10 +33,15 @@ pub async fn run() -> std::io::Result<()> {
             .create(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    run_at(&path).await
+    run_at_with_db(&path, db).await
 }
 
 pub async fn run_at(path: &Path) -> std::io::Result<()> {
+    let db = Database::open_default().map_err(|err| std::io::Error::other(err.to_string()))?;
+    run_at_with_db(path, db).await
+}
+
+pub async fn run_at_with_db(path: &Path, db: Database) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_socket() => {
             tokio::fs::remove_file(path).await?;
@@ -60,6 +67,7 @@ pub async fn run_at(path: &Path) -> std::io::Result<()> {
     let mut clients = JoinSet::new();
     let state = DaemonState {
         started_at: Instant::now(),
+        db: std::sync::Arc::new(db),
     };
     let socket_path = path.to_path_buf();
     loop {
@@ -69,6 +77,7 @@ pub async fn run_at(path: &Path) -> std::io::Result<()> {
                     Ok((stream, _addr)) => {
                         let mut shutdown = shutdown_rx.clone();
                         let socket_path = socket_path.clone();
+                        let state = state.clone();
                         clients.spawn(async move {
                             tokio::select! {
                                 res = handle_client(stream, state, socket_path) => {
@@ -137,7 +146,10 @@ async fn handle_client(
                 from_snapshot,
                 worktree,
             } => match crate::space::create(name, from_snapshot, &worktree) {
-                Ok(space) => Response::ResponseCreated { result: space },
+                Ok(space) => match state.db.insert_space(&space) {
+                    Ok(()) => Response::ResponseCreated { result: space },
+                    Err(err) => Response::error(ErrorKind::Internal, err.to_string()),
+                },
                 Err(err) => Response::error(ErrorKind::InvalidRequest, err.to_string()),
             },
             Command::Status => Response::ResponseStatus {

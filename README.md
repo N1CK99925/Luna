@@ -43,7 +43,7 @@ cargo run -p luna-cli -- ping    # prints pong
 |---|---|
 | `luna ping` | Asks the daemon for a pong |
 | `luna status` | Prints the daemon's pid, version, uptime, and socket path (the optional space argument is accepted but unused) |
-| `luna create [NAME]` | Finds the git worktree (git2), reads its `Luna.toml`, and prints the `SpaceInfo` it would create (id, name, worktree, commit, image). **Nothing is persisted and no VM is booted** — see [ADR 05](docs/adr/05_space_creation.md) |
+| `luna create [NAME]` | Finds the git worktree (git2), reads its `Luna.toml`, persists the space in SQLite, and prints the `SpaceInfo` (id, name, worktree, commit, image). **No VM is booted yet** — see [ADR 05](docs/adr/05_space_creation.md) and [ADR 07](docs/adr/07_state_store.md) |
 
 ## Planned CLI
 
@@ -69,7 +69,7 @@ These commands are defined in the CLI but are **not implemented yet** — runnin
 - [x] Workspace, CI, linting, and dependency checks
 - [x] CLI command surface (stubs)
 - [x] `Luna.toml` parsing, git worktree discovery, daemon socket + protocol
-- [x] `luna ping`, `luna status`, `luna create` (metadata only — no persistence, no VM)
+- [x] `luna ping`, `luna status`, `luna create` (persisted in SQLite — no VM yet)
 - [ ] Space lifecycle (create / sleep / wake / delete)
 - [ ] Remote execution and connectivity (`exec`, `ssh`, `logs`)
 - [ ] Sync and snapshots

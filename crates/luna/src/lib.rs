@@ -5,6 +5,8 @@
 pub mod config;
 pub mod daemon;
 pub mod space;
+pub mod ssh;
+pub mod state;
 pub mod worktree;
 /// Returns the crate version.
 #[must_use]

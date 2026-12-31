@@ -7,7 +7,9 @@
 - `listener.rs` binds the control socket and serves clients.
 - `client.rs` is used by `luna-cli` to talk to `lunad`.
 - `protocol/mod.rs` defines the `Request`/`Response` types both sides share.
-- `status.rs` holds the daemon's own state (start time).
+- `status.rs` holds the daemon's shared state (start time and database handle).
+- `../state/` is the SQLite store for spaces at
+  `$XDG_STATE_HOME/luna/luna.db` (falling back to `~/.local/state/luna/luna.db`).
 
 The socket is `<XDG_RUNTIME_DIR>/luna/daemon.sock` (falling back to
 `$HOME/.luna/daemon.sock`). See [ADR 02](../../../docs/adr/02_local_daemon.md);
